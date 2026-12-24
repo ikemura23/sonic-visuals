@@ -2,6 +2,7 @@
   "name": "sonic-visuals",
   "productName": "Sonic Visuals",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Sonic Piの後ろに流す、音に反応する映像",
   "main": "main.js",
