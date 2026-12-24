@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sonic Visuals 映像見本</title>
+<style>
+  body { margin: 0; padding: 16px; background: #14151c; color: #eceef6; font: 15px/1.6 system-ui, "Hiragino Sans", sans-serif; }
+  main { max-width: 900px; margin: auto; display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 640px) { main { grid-template-columns: minmax(0, 1fr); } }
+  canvas { display: block; width: 100%; aspect-ratio: 9/16; border-radius: 10px; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+  .bar input { flex: 1; min-width: 0; }
+  #thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
+  button { font: inherit; color: inherit; background: #262835; border: 2px solid transparent; border-radius: 12px; padding: 6px 12px; cursor: pointer; }
+  #thumbs button { padding: 4px 4px 6px; }
+  button[aria-pressed=true] { border-color: #FAC775; }
+  button:focus-visible { outline: 2px solid #85B7EB; outline-offset: 2px; }
+</style>
+<main>
+  <div>
+  <canvas id="main" role="img" aria-label="映像見本"></canvas>
+  <div class="bar"><label for="amp">音の強さ</label><input id="amp" type="range" min="0" max="100" value="60"><button id="play">停止</button></div>
+  </div>
+  <div id="thumbs"></div>
+</main>
+<script>
+// ===== 映像 =====
+// 各映像は draw(c, W, H, t, a) の1関数。
+//   c: Canvas 2D / W,H: 画面サイズ / t: 経過秒 / a: { bass, mid, high } 各0〜1 と kick（本番では /kick の合図で1に跳ね、-1まで縮んで0に戻る）
+// 画風: 単色の面を重ねる。グラデーション、ぼかし、発光は使わない。
+const TAU = Math.PI * 2;
+// 大きさの基準。縦長でも横長でも、絵が小さすぎたりはみ出したりしないようにする
+const unit = (W, H) => Math.min(H / 340, W / 210);
+const hash = (n) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+const mod = (x, m) => ((x % m) + m) % m;
+const fill = (c, W, H, color, y = 0) => { c.fillStyle = color; c.fillRect(0, y, W, H - y); };
+const dot = (c, x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, Math.max(r, 0), 0, TAU); c.fill(); };
+// 線 f(x) より下を塗る。line があれば縁取りする
+function layer(c, W, H, f, color, line, width = 1) {
+  const step = Math.max(2, W / 320);
+  c.beginPath(); c.moveTo(0, H);
+  for (let x = 0; x <= W + step; x += step) c.lineTo(x, f(x));
+  c.lineTo(W, H); c.closePath(); c.fillStyle = color; c.fill();
+  if (!line) return;
+  c.beginPath();
+  for (let x = 0; x <= W + step; x += step) c.lineTo(x, f(x));
+  c.strokeStyle = line; c.lineWidth = width; c.stroke();
+}
+function stars(c, W, H, t, a, n, bottom) {
+  const s = unit(W, H);
+  for (let i = 0; i < n; i++) {
+    const k = hash(i + 0.5), tw = 0.5 + 0.5 * Math.sin(t * 2 + i * 2.4);
+    dot(c, mod(hash(i) * W - t * 3 * k * s, W), hash(i + 99) * H * bottom, (0.5 + k * 1.1 + a.high * tw * 1.6 * k) * s, k > 0.72 ? '#FAC775' : '#E6F1FB');
+  }
+}
+
+const SCENES = {
+  sunset: { label: '夕日の海', draw(c, W, H, t, a) {
+    const s = unit(W, H);
+    fill(c, W, H, '#26215C'); fill(c, W, H, '#3C3489', H * 0.24); fill(c, W, H, '#993556', H * 0.36);
+    dot(c, W / 2, H * 0.42, (42 + a.bass * 12) * s, '#FAC775');
+    ['#185FA5', '#14528f', '#0C447C', '#083761', '#042C53', '#021c36'].forEach((col, j) => {
+      const h = (4 + j * 3.2) * (0.6 + a.bass * 1.1 + a.mid * 0.3) * s;
+      layer(c, W, H, (x) => H * (0.46 + j * 0.09) + h * (Math.sin(x / s * (0.024 - j * 0.0025) + t * (0.8 + j * 0.18) + j * 2) + 0.5 * Math.sin(x / s * 0.041 - t * 1.1 + j)), col, '#85B7EB', 0.8 * s);
+    });
+  } },
+
+  moonsea: { label: '月夜の海', draw(c, W, H, t, a) {
+    const s = unit(W, H), mx = W * (W > H ? 0.68 : 0.5), hy = H * 0.52;
+    fill(c, W, H, '#080d26'); fill(c, W, H, '#101a40', H * 0.26); fill(c, W, H, '#1b2a5a', H * 0.42);
+    // 星。位置と流れは stars() と同じで、中音か高音に合わせて大きく光る
+    for (let i = 0; i < 70; i++) {
+      const k = hash(i + 0.5), tw = 0.5 + 0.5 * Math.sin(t * 2 + i * 2.4), v = i % 2 ? a.high : a.mid;
+      dot(c, mod(hash(i) * W - t * 3 * k * s, W), hash(i + 99) * H * 0.48, (0.5 + k * 1.1 + v * (0.4 + 0.6 * tw) * 4 * k) * s, k > 0.72 ? '#FAC775' : '#E6F1FB');
+    }
+    // 月。/kick の合図のたびに膨らみ、縮んでから元に戻る。大きさは /moon で変わる
+    const z = 1 + a.kick * (a.kick > 0 ? a.moon.grow - 1 : 1 - a.moon.shrink);
+    dot(c, mx, H * 0.24, 40 * z * s, '#2b3b70');
+    dot(c, mx, H * 0.24, 30 * z * s, '#F3E9C8');
+    ['#12315c', '#0f2a50', '#0c2344', '#091b37', '#06142a'].forEach((col, j) => {
+      const h = (2.5 + j * 2.6) * (0.6 + a.bass * 1.2) * s;
+      const f = (x) => hy + j * j * 5.2 * s + j * 11 * s + h * (Math.sin(x / s * (0.03 - j * 0.004) - t * (0.6 + j * 0.15) + j * 1.7) + 0.4 * Math.sin(x / s * 0.05 + t + j));
+      layer(c, W, H, f, col, '#3f629c', 0.8 * s);
+      // 月明かりの道。高音で伸び、中音で左右に広がり、低音で太くなる
+      c.lineCap = 'round'; c.strokeStyle = '#F3E9C8'; c.lineWidth = (1.4 + j * 0.5) * (1 + a.bass * 0.5) * s;
+      for (let i = 0; i < 4 + j; i++) {
+        const w = (5 + hash(i + j * 9) * (12 + j * 9)) * (0.5 + a.high * 1.9) * (0.6 + 0.4 * Math.sin(t * 2 + i * 2 + j)) * s;
+        const x = mx + (hash(i * 3 + j) - 0.5) * (30 + j * 26) * (1 + a.mid * 0.35) * s, y = f(x) + (5 + hash(i + j * 5) * (8 + j * 6)) * s;
+        c.beginPath(); c.moveTo(x - w, y); c.lineTo(x + w, y); c.stroke();
+      }
+    });
+  } },
+
+  storm: { label: '荒波', draw(c, W, H, t, a) {
+    const s = unit(W, H) * (W > H ? 1 : 0.62); // 縦長でも波の山が2つ以上見えるようにする
+    fill(c, W, H, '#1c2733');
+    ['#26343f', '#30414b'].forEach((col, j) => { // 雲
+      for (let i = -1; i < 12; i++) dot(c, mod(i * 85 * s + t * (6 + j * 7) * s, W + 170 * s) - 85 * s, (4 + j * -14 + hash(i + j * 20) * 26) * s, (44 + hash(i + 5) * 22) * s, col);
+    });
+    c.strokeStyle = '#4d6472'; c.lineWidth = s; c.beginPath(); // 雨
+    for (let i = 0; i < 40 + a.high * 90; i++) {
+      const x = mod(hash(i) * W * 1.2 - t * 90 * s, W * 1.2), y = mod(hash(i + 50) * H + t * (330 + hash(i) * 120) * s, H);
+      c.moveTo(x, y); c.lineTo(x - 4 * s, y + 14 * s);
+    }
+    c.stroke();
+    ['#3d6670', '#2f5560', '#234550', '#17343f', '#0c222c'].forEach((col, j) => {
+      const h = (20 + j * 8) * (0.55 + a.bass * 0.95) * s, k = 0.017 - j * 0.0018;
+      // 山をとがらせた波
+      const f = (x) => { const p = x / s * k + t * (0.8 + j * 0.16) + j * 1.9; return H * (0.52 + j * 0.115) - h * (1.5 * (1 - Math.abs(Math.sin(p))) ** 1.4 + 0.25 * Math.sin(p * 2.7 + t)); };
+      layer(c, W, H, f, col, '#cfe3e4', (1.2 + j * 0.35) * s);
+      for (let n = Math.floor((t * (0.8 + j * 0.16) + j * 1.9) / Math.PI); ; n++) { // 波しぶき
+        const x = (n * Math.PI - t * (0.8 + j * 0.16) - j * 1.9) / k * s;
+        if (x > W + 40 * s) break;
+        for (let i = 0; i < 7; i++) dot(c, x + (hash(i + n) - 0.3) * 34 * s, f(x) - hash(i * 7 + n) * (3 + a.bass * 26) * s, (0.8 + hash(i + 3) * 1.7) * s, '#e8f3f2');
+      }
+    });
+  } },
+
+  undersea: { label: '海の中', draw(c, W, H, t, a) {
+    const s = unit(W, H);
+    ['#0f5f7d', '#0c5070', '#0a4262', '#083553', '#062843'].forEach((col, j) => layer(c, W, H, (x) => (j ? H * j * 0.19 : -9) + 5 * s * Math.sin(x / s * 0.013 + t * 0.4 + j * 2), col));
+    c.fillStyle = 'rgba(160,225,235,0.10)'; // 差し込む光
+    for (let i = 0; i < 5; i++) {
+      const x = W * (0.08 + i * 0.22) + Math.sin(t * 0.3 + i) * 18 * s, w = (12 + a.bass * 26 + i % 2 * 10) * s;
+      c.beginPath(); c.moveTo(x, 0); c.lineTo(x + w, 0); c.lineTo(x + w * 2.6 - 80 * s, H); c.lineTo(x - w - 80 * s, H); c.fill();
+    }
+    for (let i = 0; i < 34; i++) { // 魚の群れ
+      const g = i % 2, z = 0.6 + hash(i) * 0.7, dir = g ? -1 : 1;
+      const x = mod(hash(i + 7) * 190 * s + (g ? W * 0.5 : 0) + dir * t * 24 * s, W + 260 * s) - 40 * s;
+      const y = H * (g ? 0.58 : 0.33) + (hash(i + 31) - 0.5) * 80 * s + Math.sin(t * 1.4 + i) * (3 + a.mid * 14) * s, l = 8 * z * s;
+      c.fillStyle = g ? '#FAC775' : '#9fd8e0';
+      c.beginPath(); c.ellipse(x, y, l, l * 0.42, 0, 0, TAU); c.fill();
+      c.beginPath(); c.moveTo(x - dir * l * 0.7, y); c.lineTo(x - dir * l * 1.6, y - l * 0.5); c.lineTo(x - dir * l * 1.6, y + l * 0.5); c.fill();
+    }
+    ['#0a3a4a', '#06222f'].forEach((col, j) => { // 海草と海底
+      const base = (x) => H * (0.88 + j * 0.05) + 7 * s * Math.sin(x / s * 0.014 + j * 3);
+      c.strokeStyle = col; c.lineCap = 'round';
+      for (let i = 0; i * 26 * s < W + 30 * s; i++) {
+        const x = (i + hash(i + j * 40) * 0.8) * 26 * s, h = (30 + hash(i + j * 11) * 70) * s;
+        c.lineWidth = (4 + hash(i) * 4) * s; c.beginPath(); c.moveTo(x, base(x) + 6 * s);
+        for (let k = 1; k <= 8; k++) c.lineTo(x + Math.sin(t * 1.1 + k * 0.6 + i) * k * (0.9 + a.bass * 2.2) * s, base(x) - h * k / 8);
+        c.stroke();
+      }
+      layer(c, W, H, base, col);
+    });
+    c.strokeStyle = '#c9f0f2'; c.lineWidth = 1.1 * s; // 泡
+    for (let i = 0; i < 26; i++) {
+      const p = mod(hash(i) + t * (0.05 + hash(i + 2) * 0.06), 1), r = (1.2 + hash(i + 9) * 3) * (0.7 + a.high * 1.4) * s;
+      c.beginPath(); c.arc(hash(i % 6) * W + Math.sin(t * 2 + i) * 7 * s, H * (1 - p), r, 0, TAU); c.stroke();
+    }
+  } },
+
+  shore: { label: '波打ち際', draw(c, W, H, t, a) {
+    const s = unit(W, H);
+    fill(c, W, H, '#6e5560');
+    for (let i = 0; i < 90; i++) dot(c, hash(i) * W, H * (0.5 + hash(i + 60) * 0.5), (0.6 + hash(i + 4)) * s, i % 3 ? '#836873' : '#5b4550');
+    // 真上から見た波。奥（上）の海が手前の砂浜へ寄せる
+    const edge = (j) => (x) => H * (0.74 - j * 0.135) + Math.sin(t * 0.7 - j * 0.75) * (15 - j * 1.6) * s + a.bass * (24 - j * 3) * s
+      + 9 * s * Math.sin(x / s * 0.013 + j * 1.8 + t * 0.12) + 5 * s * Math.sin(x / s * 0.031 - j + t * 0.2);
+    const above = (f, col) => { c.save(); c.translate(0, H); c.scale(1, -1); layer(c, W, H, (x) => H - f(x), col); c.restore(); };
+    above((x) => edge(0)(x) + 13 * s, '#594450'); // ぬれた砂
+    ['#3f8d98', '#2b7488', '#1d5c77', '#134663', '#0b3150'].forEach((col, j) => {
+      const f = edge(j);
+      above((x) => f(x) + (3.5 + a.mid * 5 - j * 0.4) * s, '#dcefeb');
+      above(f, col);
+      for (let i = 0; i < 34; i++) { // 泡
+        const x = hash(i + j * 50) * W;
+        dot(c, x, f(x) - hash(i + 8) * (9 + a.high * 20) * s, (0.7 + hash(i + 1) * 1.5) * s, '#dcefeb');
+      }
+    });
+  } },
+
+  mountain: { label: '山と星', draw(c, W, H, t, a) {
+    const s = unit(W, H);
+    fill(c, W, H, '#070b1e');
+    for (let i = 0; i < 110 * Math.max(1, W / H / 2); i++) {
+      const k = (i * 0.56984) % 1, tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.7);
+      dot(c, mod(((i * 0.618034) % 1) * W - t * 6 * k * s, W), ((i * 0.754877) % 1) * H * 0.7, (0.6 + k * 1.3 + (a.bass * 0.5 + a.high * tw) * 1.7 * k) * s, k > 0.7 ? '#FAC775' : '#E6F1FB');
+    }
+    ['#26315f', '#1a2348', '#0f1630'].forEach((col, j) => layer(c, W, H, (x) => {
+      const p = x / s + t * (8 + j * 14) + j * 300;
+      const n = Math.abs(Math.sin(p * 0.008)) * 0.6 + Math.abs(Math.sin(p * 0.019 + 1)) * 0.28 + Math.abs(Math.sin(p * 0.047 + 2)) * 0.12;
+      return H * (0.74 + j * 0.12) - n * (80 - j * 14) * (0.8 + a.bass * 0.35 + a.mid * 0.2) * s;
+    }, col));
+  } },
+
+  planet: { label: '惑星', draw(c, W, H, t, a) {
+    const s = unit(W, H), x = W * 0.5, y = H * 0.5, R = Math.min(78 * s, W * 0.215) * (1 + a.bass * 0.1), tilt = -0.36;
+    fill(c, W, H, '#090a1f');
+    layer(c, W, H, (u) => H * 0.62 + 50 * s * Math.sin(u / s * 0.006 + 1 + t * 0.03), '#0e1030');
+    stars(c, W, H, t, a, 130, 1);
+    dot(c, W * 0.15, H * 0.24, 25 * s, '#2f7f86'); // 遠くの惑星
+    c.save(); c.beginPath(); c.arc(W * 0.15, H * 0.24, 25 * s, 0, TAU); c.clip(); dot(c, W * 0.15 + 13 * s, H * 0.24 + 9 * s, 27 * s, '#1f5a69'); c.restore();
+    dot(c, W * 0.29, H * 0.8, 10 * s, '#D4537E');
+    const ring = (from) => [[1.45, '#8a7fd0', 7], [1.66, '#c9b8e8', 9], [1.88, '#6a5fb4', 5], [2.04, '#FAC775', 1.6]].forEach(([k, col, w], i) => {
+      c.strokeStyle = col; c.lineWidth = w * (0.8 + a.mid * 0.7) * s; c.lineCap = 'butt';
+      c.beginPath(); c.ellipse(x, y, R * (k + a.bass * 0.05 * i), R * (k + a.bass * 0.05 * i) * 0.27, tilt, from, from + Math.PI); c.stroke();
+    });
+    const m = t * 0.45, mx = x + Math.cos(m) * R * 2.5 * Math.cos(tilt) - Math.sin(m) * R * 0.75 * Math.sin(tilt), my = y + Math.cos(m) * R * 2.5 * Math.sin(tilt) + Math.sin(m) * R * 0.75 * Math.cos(tilt);
+    const moon = () => dot(c, mx, my, 9 * s, '#E6F1FB');
+    if (Math.sin(m) < 0) moon();
+    ring(Math.PI);
+    dot(c, x, y, R, '#D9825B');
+    c.save(); c.beginPath(); c.arc(x, y, R, 0, TAU); c.clip(); c.translate(x, y); c.rotate(tilt);
+    [['#E8A56F', -0.72, 0.2], ['#B95F4C', -0.36, 0.17], ['#F0BE84', -0.06, 0.2], ['#C76E52', 0.26, 0.15], ['#A24E48', 0.55, 0.3]].forEach(([col, v, h], i) => {
+      c.fillStyle = col; c.beginPath();
+      const e = (u, o) => R * (v + o + 0.025 * (1 + a.mid * 1.5) * Math.sin(u * 7 + t * (0.6 + i * 0.15) + i * 2));
+      for (let u = -1.1; u <= 1.1; u += 0.04) c.lineTo(u * R, e(u, 0));
+      for (let u = 1.1; u >= -1.1; u -= 0.04) c.lineTo(u * R, e(u + 0.5, h));
+      c.fill();
+    });
+    c.rotate(-tilt); c.fillStyle = 'rgba(20,10,40,0.42)'; // 影
+    c.beginPath(); c.arc(0, 0, R * 1.02, 0, TAU); c.arc(-R * 0.36, -R * 0.26, R * 1.06, 0, TAU, true); c.fill('evenodd');
+    c.restore();
+    ring(0);
+    if (Math.sin(m) >= 0) moon();
+  } },
+
+  forest: { label: '森', draw(c, W, H, t, a) {
+    const s = unit(W, H);
+    fill(c, W, H, '#0b1d2b'); fill(c, W, H, '#10293a', H * 0.25); fill(c, W, H, '#163748', H * 0.48);
+    stars(c, W, H, t, a, 45, 0.4);
+    dot(c, W * 0.3, H * 0.27, (38 + a.bass * 12) * s, '#1f4456'); dot(c, W * 0.3, H * 0.27, 28 * s, '#F3E9C8');
+    ['#1d4a52', '#173d43', '#102e33', '#0a2024', '#051316'].forEach((col, j) => {
+      const gap = (24 + j * 11) * s, off = t * (3 + j * 5) * s + j * 777 * s;
+      const ground = (x) => H * (0.64 + j * 0.085) + 9 * s * Math.sin((x + off) / s * 0.009 + j * 2);
+      c.fillStyle = col;
+      for (let k = Math.floor(off / gap) - 2; k * gap < off + W + gap * 2; k++) { // 針葉樹
+        const x = (k + hash(k + j * 31) * 0.7) * gap - off, y = ground(x) + 5 * s;
+        const h = (44 + j * 17) * (0.7 + hash(k * 1.7 + j) * 0.6) * (0.95 + a.bass * 0.16) * s, w = h * 0.27;
+        const sway = Math.sin(t * 1.2 + k * 0.7) * (1 + a.mid * 6) * s;
+        for (let i = 0; i < 4; i++) {
+          const b = i * 0.2, g = 1 - i * 0.2;
+          c.beginPath(); c.moveTo(x + sway * (b + 0.4), y - h * Math.min(1, b + 0.42)); c.lineTo(x - w * g + sway * b, y - h * (b + 0.06)); c.lineTo(x + w * g + sway * b, y - h * (b + 0.06)); c.fill();
+        }
+        c.fillRect(x - w * 0.12, y - h * 0.1, w * 0.24, h * 0.12);
+      }
+      layer(c, W, H, ground, col);
+      if (j > 1) for (let i = 0; i < 9; i++) { // ホタル
+        const q = i + j * 20, on = Math.max(0, Math.sin(t * (0.8 + hash(q) * 0.7) + q * 2));
+        dot(c, mod(hash(q + 3) * W + Math.sin(t * 0.5 + q) * 24 * s - off * 0.3, W), H * (0.55 + hash(q + 8) * 0.38) + Math.cos(t * 0.7 + q) * 9 * s, on * (1.1 + a.high * 2.6) * s, '#F2DE7A');
+      }
+    });
+  } },
+
+  wave: { label: '波形', draw(c, W, H, t, a) { // 本番では実際の波形を使う
+    const s = unit(W, H), L = (a.bass + a.mid) * 0.6 + 0.12;
+    fill(c, W, H, '#04141c');
+    ['#085041', '#0F6E56', '#1D9E75', '#5DCAA5', '#E1F5EE'].forEach((col, j) => {
+      c.strokeStyle = col; c.lineWidth = (j === 4 ? 2.5 : 1.5) * s; c.beginPath();
+      for (let x = 0; x <= W; x += 3) {
+        const u = x / W;
+        c.lineTo(x, H / 2 + Math.sin(u * Math.PI) * L * s * (60 * Math.sin(u * 14 + t * 3 + j * 0.5) + 34 * Math.sin(u * 31 - t * 5 + j * 0.8) + 16 * Math.sin(u * 67 + t * 9)));
+      }
+      c.stroke();
+    });
+  } },
+};
+
+// ===== 見本ページ（仮の音で動かす） =====
+const $ = (id) => document.getElementById(id), main = $('main'), amp = $('amp');
+let current = 'sunset', t = 3, last = 0, tick = 0;
+let on = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const thumbs = Object.entries(SCENES).map(([name, sc]) => {
+  const b = document.createElement('button'), cv = document.createElement('canvas');
+  cv.width = 180; cv.height = 320;
+  b.append(cv, sc.label);
+  b.onclick = () => select(name);
+  $('thumbs').append(b);
+  return { name, b, cv };
+});
+function select(name) {
+  current = name;
+  thumbs.forEach((x) => x.b.setAttribute('aria-pressed', x.name === name));
+  main.setAttribute('aria-label', SCENES[name].label + 'の映像見本');
+  render(true);
+}
+function paint(cv, name, a) { const c = cv.getContext('2d'); c.lineCap = 'butt'; SCENES[name].draw(c, cv.width, cv.height, t, a); }
+function render(all) {
+  const v = amp.value / 100, p = (n, o, d) => v * Math.exp(-((t * n + o) % 1) * d);
+  const a = { bass: p(1.7, 0, 3), mid: p(0.85, 0.5, 1.8), high: p(3.4, 0.5, 3) };
+  const age = (t * 1.7 % 1) / 1.7; const kv = Math.exp(-age * 6) * Math.cos(age * 14);
+  a.kick = v * (kv > 0 ? kv : kv / 0.2844); a.moon = { grow: 1.5, shrink: 0.86 };
+  const w = Math.round(main.clientWidth * Math.min(devicePixelRatio || 1, 2)), h = Math.round(w * 16 / 9);
+  if (main.width !== w) { main.width = w; main.height = h; }
+  paint(main, current, a);
+  if (all) thumbs.forEach((x) => paint(x.cv, x.name, a)); else { const x = thumbs[tick++ % thumbs.length]; paint(x.cv, x.name, a); }
+}
+function loop(now) { if (!on) return; t += Math.min((now - last) / 1000, 0.05); last = now; render(); requestAnimationFrame(loop); }
+function start() { last = performance.now(); requestAnimationFrame(loop); }
+$('play').onclick = () => { on = !on; $('play').textContent = on ? '停止' : '再生'; if (on) start(); };
+$('play').textContent = on ? '停止' : '再生';
+amp.oninput = () => render(true);
+addEventListener('resize', () => render(true));
+select(current);
+if (on) start();
+</script>
+</html>

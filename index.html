@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { width: 100vw; height: 100vh; display: block; }
+  /* 縦長の狭い幅でも収まるよう、長い英語やパスも折り返す */
+  #notice {
+    position: fixed; left: 16px; right: 16px; bottom: 16px; max-height: calc(100% - 32px); overflow: hidden;
+    padding: 12px 16px; background: #000c; color: #fff; font: 15px/1.6 system-ui, "Hiragino Sans", sans-serif; border-radius: 8px;
+    white-space: pre-wrap; overflow-wrap: anywhere; line-break: strict;
+  }
+  #notice:empty { display: none; }
+</style>
+<canvas id="c"></canvas>
+<div id="notice"></div>
+<script src="draw.js"></script>
+<script src="renderer.js"></script>
+</html>
