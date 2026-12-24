@@ -19,7 +19,7 @@ process.on('exit', (code) => {
     arch: process.arch,
     appBundleId: 'local.sonic-visuals',
     icon: path.join(__dirname, 'icon.icns'), // 元の絵は icon.svg
-    ignore: [/^\/dist($|\/)/, /^\/old_sonic-visuals($|\/)/, /^\/visual-samples\.html$/, /^\/icon-ideas($|\/)/, /^\/icon\.(svg|icns)$/],
+    ignore: [/^\/dist($|\/)/, /^\/visual-samples\.html$/, /^\/icon-ideas($|\/)/, /^\/icon\.(svg|icns)$/],
     extendInfo: {
       NSAudioCaptureUsageDescription: 'Sonic Piの音に映像を反応させるために使います。',
     },
